@@ -1,6 +1,8 @@
 from database.DB_connect import DBConnect
 from model.arco import Arco
-from model.track import Track
+
+
+from model.artist import Artist
 
 
 class DAO():
@@ -8,54 +10,65 @@ class DAO():
         pass
 
     @staticmethod
-    def getAllGenre():
+    def getAllNations():
         conn = DBConnect.get_connection()
         results = []
         cursor = conn.cursor(dictionary=True)
-        query = """select g.Name 
-                from genre g 
-                order by g.Name  """
+        query = """select distinct c.Country 
+                    from customer c 
+                    order by c.Country  """
         cursor.execute(query)
         for row in cursor:
-            results.append(row['Name'])
+            results.append(row['Country'])
         cursor.close()
         conn.close()
         return results
 
     @staticmethod
-    def getAllTracks(g):
+    def getAllArtists(country):
         conn = DBConnect.get_connection()
         results = []
         cursor = conn.cursor(dictionary=True)
-        query = """select t.*
-                from track t , genre g 
-                where g.GenreId = t.GenreId 
-                and g.Name = %s  """
-        cursor.execute(query, (g,))
+        query = """select distinct a.*
+                    from artist a 
+                    join album a2 on a.ArtistId = a2.ArtistId 
+                    join track t on t.AlbumId = a2.AlbumId 
+                    join invoiceline i on i.TrackId = t.TrackId 
+                    join invoice i2 on i.InvoiceId = i2.InvoiceId 
+                    join customer c on c.CustomerId = i2.CustomerId 
+                    where c.Country = %s
+                    order by a.Name   """
+        cursor.execute(query, (country,))
         for row in cursor:
-            results.append(Track(**row))
+            results.append(Artist(**row))
         cursor.close()
         conn.close()
         return results
 
     @staticmethod
-    def getAllEdges(g, idMapT):
+    def getAllEdges(country, idMapA):
         conn = DBConnect.get_connection()
         results = []
         cursor = conn.cursor(dictionary=True)
-        query = """with durata as (
-                        select t.TrackId as id, t.MediaTypeId as type, t.Milliseconds as tempo
-                        from track t , genre g 
-                        where t.GenreId = g.GenreId 
-                        and g.Name = %s
-                    )
-                    select d.id as id1, d2.id as id2, abs(d.tempo - d2.tempo ) as peso
-                    from durata d
-                    join durata d2 on d.`type` = d2.`type` 
-                    and d.id > d2.id   """
-        cursor.execute(query, (g,))
+        query = """with acquisti as (select a.ArtistId idA, i2.InvoiceId fattura, c.CustomerId cliente
+                    from artist a 
+                    join album a2 on a.ArtistId = a2.ArtistId 
+                    join track t on t.AlbumId = a2.AlbumId 
+                    join invoiceline i on i.TrackId = t.TrackId 
+                    join invoice i2 on i.InvoiceId = i2.InvoiceId 
+                    join customer c on c.CustomerId = i2.CustomerId 
+                    where c.Country = %s
+                    group by a.ArtistId , i2.InvoiceId , c.CustomerId )
+                    select a.idA id1, a2.ida id2, count(*) as peso
+                    from acquisti a
+                    join acquisti a2 on a.fattura = a2.fattura 
+                    where a.ida < a2.ida 
+                    group by a.ida , a2.ida 
+                    order by peso desc
+                    """
+        cursor.execute(query, (country,))
         for row in cursor:
-            results.append(Arco(idMapT[row['id1']], idMapT[row['id2']], row['peso']))
+            results.append(Arco(idMapA[row['id1']], idMapA[row['id2']], row['peso']))
         cursor.close()
         conn.close()
         return results

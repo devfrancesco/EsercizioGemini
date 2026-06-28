@@ -1,3 +1,5 @@
+import math
+
 import networkx as nx
 
 from database.DAO import DAO
@@ -6,57 +8,55 @@ from database.DAO import DAO
 class Model:
     def __init__(self):
         self._graph = nx.Graph()
-        self._tracks = []
-        self._idMapT = {}
-        self._playlist = []
+        self._artists = []
+        self._idMapA = {}
+        self._bestPath = []
+        self._bestWeight = 0
 
-    def getPlaylist(self, id_canzone, memoria):
-        source = self._idMapT[int(id_canzone)]
+    def getBestPath(self, id):
+        self._bestWeight = 0
+        self._bestPath = []
+        source = self._idMapA[int(id)]
         parziale = [source]
-        bytes = source.Bytes
-        if bytes > memoria:
-            return []
-        componenti = list(nx.node_connected_component(self._graph, source))
-        self._ricorsione(parziale, componenti, memoria, bytes, 0)
-        return self._playlist
+        self._ricorsione(parziale, 1000, 0)
+        return self._bestPath, self._bestWeight
 
-    def _ricorsione(self, parziale, componenti, memoria, somma, pos):
-        if len(parziale) > len(self._playlist):
-            self._playlist = list(parziale)
-        for i in range(pos, len(componenti)):
-            nodo_corrente = componenti[i]
-            if nodo_corrente not in parziale:
-                bytes = nodo_corrente.Bytes + somma
-                if bytes <= memoria:
-                    parziale.append(nodo_corrente)
-                    self._ricorsione(parziale, componenti, memoria, bytes, i +1)
+    def _ricorsione(self, parziale, peso_ultimo_arco, peso_totale):
+        if len(parziale) > len(self._bestPath):
+            self._bestPath = list(parziale)
+            self._bestWeight = peso_totale
+        nodo_corrente = parziale[-1]
+        for vicino in self._graph.neighbors(nodo_corrente):
+            if vicino not in parziale:
+                peso_corrente = self._graph[nodo_corrente][vicino]['weight']
+                if peso_corrente < peso_ultimo_arco:
+                    parziale.append(vicino)
+                    self._ricorsione(parziale,peso_corrente, peso_totale + peso_corrente)
                     parziale.pop()
 
+    def getAllNazioni(self):
+        return DAO.getAllNations()
 
-    def buildGraph(self, genre):
+    def buildGraph(self, country):
         self._graph.clear()
-        self._idMapT = {}
-        self._tracks = DAO.getAllTracks(genre)
-        for t in self._tracks:
-            self._idMapT[t.TrackId] = t
-        self._graph.add_nodes_from(self._tracks)
-        allEdges = DAO.getAllEdges(genre, self._idMapT)
+        self._idMapA = {}
+        self._artists = DAO.getAllArtists(country)
+        for a in self._artists:
+            self._idMapA[a.ArtistId] = a
+        self._graph.add_nodes_from(self._artists)
+        allEdges = DAO.getAllEdges(country, self._idMapA)
         for e in allEdges:
-            self._graph.add_edge(e.t1, e.t2, weight=e.peso)
+            self._graph.add_edge(e.a1, e.a2, weight=e.peso)
 
     def getGraphDetails(self):
         return len(self._graph.nodes), len(self._graph.edges)
 
-    def getDeltaMassimo(self):
-        # 1. Troviamo il peso massimo
-        peso_massimo = max(data['weight'] for u, v, data in self._graph.edges(data=True))
+    def getMAxNodo(self):
+        if len(self._graph.nodes) == 0:
+            return None, 0
+        artista, sommaMassima = max(self._graph.degree(weight='weight'), key=lambda x: x[1])
+        return artista, sommaMassima
 
-        coppie_massime = []
-        for u, v, data in self._graph.edges(data=True):
-            if data['weight'] == peso_massimo:
-                canzone_a, canzone_b = sorted([u, v], key=lambda track: track.Name)
-                coppie_massime.append((canzone_a, canzone_b, data['weight']))
-        return sorted(coppie_massime, key=lambda x: x[0].Name)
+    def getTop5Archi(self):
+        return sorted([(u, v, data['weight']) for u, v, data in self._graph.edges(data=True)], key=lambda x: x[2], reverse=True)[:5]
 
-    def getAllGeneri(self):
-        return DAO.getAllGenre()

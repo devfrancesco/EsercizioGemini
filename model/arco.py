@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 
-from model.track import Track
+
+from model.artist import Artist
 
 
 @dataclass
 class Arco:
-    t1 : Track
-    t2 : Track
+    a1: Artist
+    a2 : Artist
     peso : float
